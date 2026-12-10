@@ -1,0 +1,56 @@
+# LAMMPS-GUI input: stacking-energy maps of the rigid AA' h-BN bilayer (particles at the in-plane shift of the upper
+# layer, 3 x 3 periodic tiles, value stored as the atom charge) and renders of the AA' bilayer structure.
+# Writes gui/map_<name>.dump and gui/*.png.
+clear
+units           metal
+atom_style      charge
+boundary        p p p
+read_data       maps/E_clamped.data
+pair_style      zero 0.01
+pair_coeff      * *
+neighbor        0.001 bin
+variable        q atom q
+write_dump      all custom gui/map_E_clamped.dump id x y q modify sort id format float %.10g
+dump            m all image 1 gui/map_E_clamped.*.png v_q type size 1200 1050 view 0 0 zoom 1.6 box no 0.0 center s 0.5 0.5 0.5
+dump_modify     m backcolor white adiam 1 0.16 amap min max cf 0.0 4 min darkblue 0.33 cyan 0.66 yellow max red
+run             0 post no
+undump          m
+clear
+units           metal
+atom_style      charge
+boundary        p p p
+read_data       maps/E_relaxed.data
+pair_style      zero 0.01
+pair_coeff      * *
+neighbor        0.001 bin
+variable        q atom q
+write_dump      all custom gui/map_E_relaxed.dump id x y q modify sort id format float %.10g
+dump            m all image 1 gui/map_E_relaxed.*.png v_q type size 1200 1050 view 0 0 zoom 1.6 box no 0.0 center s 0.5 0.5 0.5
+dump_modify     m backcolor white adiam 1 0.16 amap min max cf 0.0 4 min darkblue 0.33 cyan 0.66 yellow max red
+run             0 post no
+undump          m
+clear
+units           metal
+atom_style      charge
+boundary        p p p
+read_data       maps/d_relaxed.data
+pair_style      zero 0.01
+pair_coeff      * *
+neighbor        0.001 bin
+variable        q atom q
+write_dump      all custom gui/map_d_relaxed.dump id x y q modify sort id format float %.10g
+dump            m all image 1 gui/map_d_relaxed.*.png v_q type size 1200 1050 view 0 0 zoom 1.6 box no 0.0 center s 0.5 0.5 0.5
+dump_modify     m backcolor white adiam 1 0.16 amap min max cf 0.0 4 min darkblue 0.33 cyan 0.66 yellow max red
+run             0 post no
+undump          m
+clear
+units           metal
+atom_style      full
+boundary        p p p
+read_data       bilayer_8x8.data
+change_box      all z final -4 8 units box
+dump            t all image 1 gui/structure_top.*.png type type size 1400 1200 view 0 0 zoom 1.8 box yes 0.01
+dump_modify     t backcolor white boxcolor black acolor 1 pink acolor 2 blue acolor 3 orange acolor 4 cyan adiam 1 1.0 adiam 2 1.0 adiam 3 0.8 adiam 4 0.8
+dump            s all image 1 gui/structure_side.*.png type type size 1600 500 view 90 -90 zoom 3.0 box no 0.0
+dump_modify     s backcolor white acolor 1 pink acolor 2 blue acolor 3 orange acolor 4 cyan
+run             0 post no

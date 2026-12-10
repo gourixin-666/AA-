@@ -1,0 +1,19 @@
+# LAMMPS-GUI chart input: imperfection sensitivity of the +e threshold
+# x axis: step = phi (deg) x 800; data x = step - 500
+# (the first 6 rows are padding because the Charts window does not always keep the first rows of a run)
+# Run inside LAMMPS-GUI, open the Charts window, then File > Export data to CSV.
+units           metal
+atom_style      atomic
+region          box block 0 10 0 10 0 10
+create_box      1 box
+mass            1 1.0
+pair_style      zero 2.0
+pair_coeff      * *
+variable        tc_0 equal 0+0.8724994*(step==600)+0.8625861*(step==700)+0.8468762*(step==900)+0.8221057*(step==1300)+0.7835419*(step==2100)+0.7316504*(step==3500)
+variable        drop_0 equal 0+0.01686096*(step==600)+0.02677429*(step==700)+0.04248413*(step==900)+0.06725464*(step==1300)+0.1058185*(step==2100)+0.15771*(step==3500)
+variable        tc_50 equal 0+0.6621692*(step==600)+0.6550391*(step==700)+0.6436737*(step==900)+0.6256122*(step==1300)+0.5972192*(step==2100)+0.5586169*(step==3500)
+variable        drop_50 equal 0+0.01204468*(step==600)+0.0191748*(step==700)+0.03054016*(step==900)+0.04860168*(step==1300)+0.07699463*(step==2100)+0.1155969*(step==3500)
+thermo_style    custom step v_tc_0 v_drop_0 v_tc_50 v_drop_50
+thermo_modify   norm no format float %.7g
+thermo          100
+run             3900

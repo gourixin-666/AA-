@@ -1,0 +1,118 @@
+# Quasi-static mixed-mode loading of an AA' h-BN bilayer, independent of the Hessian analysis.
+# A normal traction sigma and a shear traction tau (direction phi from e = (a1+a2)/|a1+a2|) are applied as equal forces
+# on the atoms of the upper layer (fix addforce, energy included so that the minimiser sees -F.x). The lower layer is
+# held: rigid model -> fixed; flexible model -> intralayer Tersoff, centre of mass tethered, atoms free.
+# Clamped gap: rigid -> upper-layer z fixed; flexible -> the RELATIVE gap of the two centres of mass is held by a stiff
+# spring coupling between the layers (gapK; fix spring couple measures bot - top, hence -gap), so that every atom can still move out of plane.
+# tau is increased in steps dtau; after every step the structure is minimised from the previous state. Loss of the
+# connected equilibrium shows up as a jump of the upper-layer shift.
+# Variables (index, override with -var): data, sigma (GPa), sense (+1/-1), phi (deg), dtau (GPa), taumax (GPa),
+#   flex (0 rigid layers, 1 Tersoff layers), clamp (0 constant tension, 1 clamped gap), tag (output name), eps
+variable        data   index bilayer_1x1.data
+variable        sigma  index 0.0
+variable        sense  index 1
+variable        phi    index 0.0
+variable        dtau   index 0.01
+variable        taumax index 1.2
+variable        flex   index 0
+variable        clamp  index 0
+variable        eps    index 1.0e-4                  # tiny transverse bias that selects one side of a symmetric branch
+variable        tau0   index 0.0                     # coarse ramp 0 -> tau0 in steps of 0.05 GPa, then steps dtau
+variable        jumpA  index 0.05                    # stop when a load step changes u_par, u_perp or the gap by more (A)
+variable        tag    index test
+variable        gapK   index 1.0e5                   # eV/A^2, coupling spring on the relative gap (flexible, clamped)
+variable        pot    index Potentials              # folder with BNCH.ILP and BNC.tersoff
+units           metal
+atom_style      full
+boundary        p p p
+atom_modify     map array
+read_data       ${data}
+group           bot molecule 1
+group           top molecule 2
+if "${flex} == 1" then &
+  "pair_style hybrid/overlay tersoff ilp/graphene/hbn 16.0 1 coul/shield 16.0 1" &
+  "pair_coeff * * tersoff ${pot}/BNC.tersoff B N B N" &
+else &
+  "pair_style hybrid/overlay ilp/graphene/hbn 16.0 1 coul/shield 16.0 1"
+pair_coeff      * * ilp/graphene/hbn ${pot}/BNCH.ILP B N B N
+pair_coeff      1 3 coul/shield 0.70
+pair_coeff      1 4 coul/shield 0.69498201415576216335
+pair_coeff      2 3 coul/shield 0.69498201415576216335
+pair_coeff      2 4 coul/shield 0.69
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes one 10000 page 200000
+# ---- geometry and units
+variable        ntop   equal count(top)
+variable        A      equal lx*ly/(count(all)/4)     # area per primitive cell (A^2)
+variable        GPa    equal 1.0/160.21766208          # eV/A^3 per GPa
+variable        ex     equal cos(PI/6)                 # e = (a1+a2)/|a1+a2|
+variable        ey     equal sin(PI/6)
+variable        c      equal cos(v_phi*PI/180)
+variable        s      equal sin(v_phi*PI/180)
+variable        nx     equal v_c*v_ex-v_s*v_ey         # shear direction n(phi) in the lab frame
+variable        ny     equal v_c*v_ey+v_s*v_ex
+variable        px     equal -v_ey                     # p = in-plane normal to e
+variable        py     equal v_ex
+variable        fs     equal ${sigma}*v_GPa*v_A/2      # normal force per upper-layer atom (2 atoms per cell)
+# relative in-plane shift of the upper layer with respect to the lower layer (centres of mass)
+variable        rx     equal xcm(top,x)-xcm(bot,x)
+variable        ry     equal xcm(top,y)-xcm(bot,y)
+variable        X0     equal $(v_rx)
+variable        Y0     equal $(v_ry)
+variable        upar   equal (v_rx-v_X0)*v_ex+(v_ry-v_Y0)*v_ey
+variable        uperp  equal (v_rx-v_X0)*v_px+(v_ry-v_Y0)*v_py
+variable        gap    equal xcm(top,z)-xcm(bot,z)
+variable        bend   equal bound(top,zmax)-bound(top,zmin)
+# ---- lower layer
+if "${flex} == 1" then &
+  "fix hold bot spring tether 50.0 $(xcm(bot,x)) $(xcm(bot,y)) $(xcm(bot,z)) 0.0" "fix_modify hold energy yes" &
+else &
+  "fix hold bot setforce 0.0 0.0 0.0"
+# ---- loads on the upper layer
+variable        tau    equal 0.0
+variable        ft     equal v_tau*v_GPa*v_A/2*${sense}
+variable        fx     equal v_ft*v_nx+${eps}*v_ft*v_px
+variable        fy     equal v_ft*v_ny+${eps}*v_ft*v_py
+if "${clamp} == 1" then "variable fz equal 0.0" else "variable fz equal v_fs"
+fix             load top addforce 0.0 0.0 0.0
+fix_modify      load energy yes
+if "${flex} == 0" then "fix rig top aveforce 0.0 0.0 0.0"
+if "${clamp} == 1 && ${flex} == 0" then "fix gapfix top setforce NULL NULL 0.0"
+if "${clamp} == 1 && ${flex} == 1" then "fix gapc top spring couple bot ${gapK} NULL NULL $(-v_gap:%.10f) 0.0" "fix_modify gapc energy yes"
+thermo_style    custom step pe fmax v_upar v_uperp v_gap
+thermo          1000
+min_style       cg
+min_modify      line quadratic
+if "${flex} == 1" then "variable ftol equal 1.0e-6" else "variable ftol equal 1.0e-9"
+print           "# tau(GPa) u_par(A) u_perp(A) gap(A) upper-layer corrugation(A) pe(eV)" file out/path_${tag}.dat screen no
+variable        kc     equal ceil(${tau0}/0.05)
+variable        kmax   equal v_kc+round((${taumax}-${tau0})/${dtau})
+variable        k loop 0 $(v_kmax)
+variable        pu equal 0.0
+variable        pp equal 0.0
+variable        pg equal $(v_gap)
+label           kloop
+if "${kc} > 0" then "variable tau equal (${k}<=${kc})*${tau0}*${k}/${kc}+(${k}>${kc})*(${tau0}+(${k}-${kc})*${dtau})" else "variable tau equal ${k}*${dtau}"
+# constant forces within one minimisation (energy -F.x evaluated with unwrapped coordinates by fix addforce)
+fix             load top addforce $(v_fx:%.12g) $(v_fy:%.12g) $(v_fz:%.12g)
+fix_modify      load energy yes
+if "${flex} == 0" then "unfix rig" "fix rig top aveforce 0.0 0.0 0.0"
+if "${clamp} == 1 && ${flex} == 0" then "unfix gapfix" "fix gapfix top setforce NULL NULL 0.0"
+minimize        0 ${ftol} 20000 200000
+print           "$(v_tau:%.5f) $(v_upar:%.6f) $(v_uperp:%.6f) $(v_gap:%.6f) $(v_bend:%.6f) $(pe:%.8f)" append out/path_${tag}.dat screen no
+variable        jthr equal (${k}<=${kc})*0.25+(${k}>${kc})*${jumpA}
+if "$(fmax) > 1.0e-4 || $(abs(v_upar-v_pu)) > ${jthr} || $(abs(v_uperp-v_pp)) > ${jthr} || $(abs(v_gap-v_pg)) > ${jthr}" then "jump SELF done"
+variable        pu equal $(v_upar)
+variable        pp equal $(v_uperp)
+variable        pg equal $(v_gap)
+next            k
+jump            SELF kloop
+label           done
+print           "PATH_END ${tag} tau=$(v_tau:%.5f) upar=$(v_upar:%.5f) uperp=$(v_uperp:%.5f) gap=$(v_gap:%.5f)"
+
+
+
+
+
+
+
